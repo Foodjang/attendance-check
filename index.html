@@ -780,24 +780,17 @@ async function buildWorkbook(){
       });
       // AA = 해당 주, 당월(이번 달)에 해당하는 날짜의 연장만 합산
       const colLetters = cells.map((cc,di)=> cc.inMonth ? ws.getColumn(dayColStarts[di]+2).letter : null).filter(Boolean);
-      const weeklyTotal = cells.filter(cc=>cc.inMonth).reduce((s,cc)=>s+(cc.overtime||0),0);
       const aaCell = row.getCell(27);
       if (colLetters.length){
-        aaCell.value = {formula: 'SUM(' + colLetters.map(l=>l+r).join(',') + ')', result: Math.round(weeklyTotal*10)/10};
+        aaCell.value = {formula: 'SUM(' + colLetters.map(l=>l+r).join(',') + ')'};
       } else {
         aaCell.value = 0;
       }
       aaCell.numFmt = '0.0';
+      aaCell.font = {name:'맑은 고딕', size:10, bold:true};
       aaCell.alignment = {horizontal:'center', vertical:'middle'};
+      aaCell.fill = {type:'pattern', pattern:'solid', fgColor:{argb:'FFFFFFCC'}};
       aaCell.border = BORDER_ALL;
-      // 주간 총 연장근로시간이 12시간을 초과하면 빨간 배경 + 흰 글씨로 강조
-      if (weeklyTotal > 12){
-        aaCell.font = {name:'맑은 고딕', size:10, bold:true, color:{argb:'FFFFFFFF'}};
-        aaCell.fill = {type:'pattern', pattern:'solid', fgColor:{argb:'FFFF0000'}};
-      } else {
-        aaCell.font = {name:'맑은 고딕', size:10, bold:true};
-        aaCell.fill = {type:'pattern', pattern:'solid', fgColor:{argb:'FFFFFFCC'}};
-      }
     });
 
     // ---- 보조 테두리 연출 ----
