@@ -230,14 +230,15 @@ function classifyPayType(wageTypeText){
 }
 
 // 평일(월~금) 연장근로 판정
+const WEEKDAY_GRACE_MIN = 30; // 계약 종업시간 이후 30분까지는 정상퇴근으로 보고 연장근로에 포함하지 않음
 function computeWeekdayOvertime(payType, inMin, outMin, contractEndMin){
   if (outMin == null) return {hours:0, note:null};
   if (payType === '포괄급여') return {hours:0, note:null};
   if (contractEndMin == null) return {hours:0, note:'계약 종업시간 없음(확인필요)'};
-  if (outMin > contractEndMin){
-    return {hours: roundUpHalfHour((outMin-contractEndMin)/60), note:null};
-  }
-  return {hours:0, note:null};
+  const excessMin = outMin - contractEndMin;
+  if (excessMin <= 0) return {hours:0, note:null};
+  if (excessMin <= WEEKDAY_GRACE_MIN) return {hours:0, note:null}; // 예: 18:30 종업 → 19:00까지는 정상퇴근
+  return {hours: roundUpHalfHour(excessMin/60), note:null};
 }
 
 // 주말(토/일) 연장근로 판정 - 전 직원 공통
