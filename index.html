@@ -169,6 +169,10 @@ function roundUpHalfHour(hoursDecimal){
   if (hoursDecimal <= 0) return 0;
   return Math.ceil(hoursDecimal*2 - 1e-9)/2;
 }
+function roundDownHalfHour(hoursDecimal){
+  if (hoursDecimal <= 0) return 0;
+  return Math.floor(hoursDecimal*2 + 1e-9)/2;
+}
 
 function toDateOnly(d){
   const nd = new Date(d.getFullYear(), d.getMonth(), d.getDate());
@@ -236,6 +240,12 @@ function classifyPayType(wageTypeText){
 
 // 평일(월~금) 연장근로 판정
 const WEEKDAY_GRACE_MIN = 30; // 계약 종업시간 이후 30분까지는 정상퇴근으로 보고 연장근로에 포함하지 않음
+// 퇴근시간이 21:00~21:30 사이로 기록된 경우: 야간 휴게 30분을 추가로 차감한 뒤
+// (반올림이 아니라) 반내림(절삭)으로 30분 단위 연장시간을 계산한다.
+// 예) 종업 18:30, 퇴근 21:22 → 초과 172분 - 30분(휴게) = 142분(2시간22분) → 반내림 → 2.0시간
+const WEEKDAY_LATE_BREAK_START = 21*60;    // 21:00
+const WEEKDAY_LATE_BREAK_END = 21*60+30;   // 21:30
+const WEEKDAY_LATE_BREAK_MIN = 30;         // 추가 차감되는 야간 휴게시간
 function computeWeekdayOvertime(payType, inMin, outMin, contractEndMin){
   if (outMin == null) return {hours:0, note:null};
   if (payType === '포괄급여') return {hours:0, note:null};
@@ -243,6 +253,16 @@ function computeWeekdayOvertime(payType, inMin, outMin, contractEndMin){
   const excessMin = outMin - contractEndMin;
   if (excessMin <= 0) return {hours:0, note:null};
   if (excessMin <= WEEKDAY_GRACE_MIN) return {hours:0, note:null}; // 예: 18:30 종업 → 19:00까지는 정상퇴근
+  if (outMin >= WEEKDAY_LATE_BREAK_START){
+    // 21:00 이후 퇴근은 야간 휴게 30분을 추가로 차감한다.
+    const adjustedMin = Math.max(excessMin - WEEKDAY_LATE_BREAK_MIN, 0);
+    if (outMin <= WEEKDAY_LATE_BREAK_END){
+      // 21:00~21:30 사이 퇴근: 반내림(절삭)
+      return {hours: roundDownHalfHour(adjustedMin/60), note:null};
+    }
+    // 21:30 초과 퇴근: 반올림 (단, 휴게 30분은 계속 차감)
+    return {hours: roundUpHalfHour(adjustedMin/60), note:null};
+  }
   return {hours: roundUpHalfHour(excessMin/60), note:null};
 }
 
