@@ -226,7 +226,12 @@ function toExcelDate(d){
    ========================================================= */
 function classifyPayType(wageTypeText){
   if (!wageTypeText) return {type:'포괄급여', unknown:true};
-  return {type: wageTypeText.includes('포괄') ? '포괄급여' : '시급제', unknown:false};
+  const t = wageTypeText;
+  // "포괄임금자(수당 적용)"처럼 "포괄"이 들어가더라도 연장근로수당을 별도로 적용받는
+  // 경우는 평일 연장근로 계산에 포함시킨다. 순수 "포괄"(수당 언급 없음)만 평일
+  // 연장근로 계산에서 제외되는 포괄급여로 분류한다.
+  if (t.includes('포괄') && t.includes('수당')) return {type:'시급제', unknown:false};
+  return {type: t.includes('포괄') ? '포괄급여' : '시급제', unknown:false};
 }
 
 // 평일(월~금) 연장근로 판정
@@ -848,7 +853,7 @@ const selYear = document.getElementById('selYear');
 const selMonth = document.getElementById('selMonth');
 (function initYearMonth(){
   const now = new Date();
-  for (let y=now.getFullYear()+1; y>=now.getFullYear()-3; y--){
+  for (let y=2030; y>=2024; y--){
     const opt = document.createElement('option'); opt.value=y; opt.textContent=y+'년';
     selYear.appendChild(opt);
   }
