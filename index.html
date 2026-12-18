@@ -1,0 +1,833 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>근태기록부 자동생성</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>📋</text></svg>">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
+<style>
+  :root{
+    --blue:#2457c5; --blue-bg:#eef3fd; --line:#dfe3ea; --text:#222; --muted:#737a86;
+    --red:#e03131; --yellow:#fff3bf; --green:#3c7d22; --navy:#210298;
+  }
+  *{box-sizing:border-box;}
+  body{font-family:'Malgun Gothic','맑은 고딕',sans-serif; margin:0; background:#f5f6fa; color:var(--text);}
+  header{background:var(--blue); color:#fff; padding:18px 24px;}
+  header h1{margin:0; font-size:20px;}
+  header p{margin:4px 0 0; font-size:13px; opacity:.9;}
+  .wrap{max-width:1180px; margin:20px auto; padding:0 16px 60px;}
+  .card{background:#fff; border:1px solid var(--line); border-radius:10px; padding:20px; margin-bottom:18px;}
+  .card h2{font-size:16px; margin:0 0 14px; display:flex; align-items:center; gap:8px;}
+  .card h2 .no{display:inline-flex; align-items:center; justify-content:center; width:22px;height:22px;border-radius:50%;background:var(--blue);color:#fff;font-size:12px;}
+  .row{display:flex; gap:14px; flex-wrap:wrap;}
+  .field{flex:1; min-width:220px;}
+  .field label{display:block; font-size:13px; color:var(--muted); margin-bottom:5px;}
+  input[type=file]{width:100%; font-size:13px; padding:8px; border:1px dashed #b7c2d6; border-radius:8px; background:#fafbff;}
+  select,input[type=number]{padding:7px 10px; border:1px solid var(--line); border-radius:6px; font-size:14px;}
+  .hint{font-size:12px; color:var(--muted); margin-top:4px;}
+  .ok{color:#2b8a3e;} .bad{color:var(--red);}
+  button{cursor:pointer; border:none; border-radius:7px; padding:10px 18px; font-size:14px; font-weight:600;}
+  .btn-primary{background:var(--blue); color:#fff;}
+  .btn-primary:disabled{background:#aab7cf; cursor:not-allowed;}
+  .btn-secondary{background:#eef1f6; color:#333;}
+  .btn-sm{padding:5px 10px; font-size:12px; font-weight:500;}
+  table{border-collapse:collapse; width:100%; font-size:12.5px;}
+  th,td{border:1px solid var(--line); padding:6px 8px; text-align:center;}
+  th{background:#f1f3f8; font-weight:600;}
+  tbody tr:hover{background:#f8fafd;}
+  .tag{display:inline-block; padding:2px 7px; border-radius:5px; font-size:11px; color:#fff;}
+  .tag-연차{background:var(--navy);}
+  .tag-반차{background:var(--green);}
+  .tag-미승인{background:#ff5050;}
+  .tag-지각,.tag-조퇴{background:#ffd43b; color:#444;}
+  .pill{display:inline-block; padding:3px 10px; border-radius:20px; background:var(--blue-bg); color:var(--blue); font-size:12px; font-weight:600;}
+  .warn-box{background:#fff8e6; border:1px solid #ffe08a; border-radius:8px; padding:12px 14px; font-size:13px; margin-bottom:12px;}
+  .link-row{display:flex; align-items:center; gap:8px; margin-bottom:6px; font-size:13px;}
+  .link-row select{flex:1;}
+  .summary-grid{display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; margin-bottom:14px;}
+  .stat{background:#f8f9fc; border:1px solid var(--line); border-radius:8px; padding:12px;}
+  .stat .n{font-size:20px; font-weight:700; color:var(--blue);}
+  .stat .l{font-size:12px; color:var(--muted);}
+  details summary{cursor:pointer; font-size:13px; color:var(--blue); margin-bottom:8px;}
+  .scrollx{overflow-x:auto;}
+  .legend{display:flex; gap:14px; flex-wrap:wrap; font-size:12px; margin-top:10px;}
+  .legend span{display:flex; align-items:center; gap:5px;}
+  .sw{width:14px;height:14px;border-radius:3px;display:inline-block;}
+  footer{text-align:center; font-size:12px; color:var(--muted); padding:20px;}
+</style>
+</head>
+<body>
+<header>
+  <h1>📋 근태기록부 자동생성</h1>
+  <p>근무시간표 + 근태자료 업로드 → 연장근로 판정기준 자동 적용 → 근태기록부 엑셀 다운로드 (브라우저 내에서만 처리, 서버 전송 없음)</p>
+</header>
+<div class="wrap">
+
+  <div class="card">
+    <h2><span class="no">1</span>파일 업로드</h2>
+    <div class="row">
+      <div class="field">
+        <label>근무시간표 (필수) — 개인별 시업/종업/휴게/임금형태</label>
+        <input type="file" id="fileSchedule" accept=".xlsx,.xls">
+        <div class="hint" id="scheduleStatus">아직 업로드되지 않았습니다.</div>
+      </div>
+      <div class="field">
+        <label>근태자료 (필수) — 근무일자별 출근/퇴근 및 J열 비고</label>
+        <input type="file" id="fileAttendance" accept=".xlsx,.xls">
+        <div class="hint" id="attendanceStatus">아직 업로드되지 않았습니다.</div>
+      </div>
+    </div>
+    <div class="row" style="margin-top:14px;">
+      <div class="field">
+        <label>대상 연도</label>
+        <select id="selYear"></select>
+      </div>
+      <div class="field">
+        <label>대상 월</label>
+        <select id="selMonth"></select>
+      </div>
+      <div class="field" style="display:flex; align-items:flex-end;">
+        <button class="btn-primary" id="btnAnalyze" disabled>분석 시작</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="card" id="nameFixCard" style="display:none;">
+    <h2><span class="no">2</span>이름 확인 필요</h2>
+    <div class="warn-box">근태자료의 성명과 근무시간표의 사원명이 자동으로 연결되지 않은 건입니다. 근무시간표의 이름을 선택해 연결해주세요. 연결 내역은 이 브라우저에 저장되어 다음에도 재사용됩니다.</div>
+    <div id="nameFixList"></div>
+  </div>
+
+  <div class="card" id="resultCard" style="display:none;">
+    <h2><span class="no">3</span>분석 결과</h2>
+    <div class="summary-grid" id="summaryGrid"></div>
+
+    <details id="exceptionDetails" style="display:none;">
+      <summary>⚠️ 확인이 필요한 출퇴근 기록 보기</summary>
+      <div class="scrollx"><table id="exceptionTable"><thead><tr><th>이름</th><th>날짜</th><th>요일</th><th>출근</th><th>퇴근</th><th>비고</th><th>사유</th></tr></thead><tbody></tbody></table></div>
+    </details>
+
+    <details style="margin-top:12px;">
+      <summary>주차별 미리보기 열기/닫기</summary>
+      <div id="weekPreviews"></div>
+    </details>
+
+    <div class="legend">
+      <span><i class="sw" style="background:#210298"></i>연차</span>
+      <span><i class="sw" style="background:#3c7d22"></i>반차</span>
+      <span><i class="sw" style="background:#ff5050"></i>미승인(미입력)</span>
+      <span><i class="sw" style="background:#fff3bf;border:1px solid #e0c200"></i>지각/조퇴(빨간글씨)</span>
+    </div>
+
+    <div style="margin-top:18px;">
+      <button class="btn-primary" id="btnDownload">📥 근태기록부 엑셀 다운로드</button>
+    </div>
+  </div>
+
+</div>
+<footer>연장근로 판정기준 문서를 기준으로 자동 계산되며, 최종 확정 전 담당자 검토가 필요합니다.</footer>
+
+<script>
+/* =========================================================
+   0. 공통 유틸
+   ========================================================= */
+const DOW_KO = ['일','월','화','수','목','금','토'];
+
+function excelFractionToMinutes(v){
+  // 근무시간표의 시업/종업/휴게시간은 0~1 사이의 하루 비율(소수)로 저장됨
+  if (v == null || v === '') return null;
+  if (typeof v === 'number') return Math.round(v*24*60);
+  // 문자열 "09:00" 형태로 들어오는 경우 대비
+  return hhmmToMinutes(v);
+}
+
+function hhmmToMinutes(v){
+  if (v == null || v === '') return null;
+  if (v instanceof Date) return v.getHours()*60+v.getMinutes();
+  if (typeof v === 'number'){
+    if (v < 1) return Math.round(v*24*60); // excel time fraction
+    return Math.round(v); // already minutes (unlikely)
+  }
+  const s = String(v).trim();
+  const m = s.match(/^(\d{1,2}):(\d{2})/);
+  if (!m) return null;
+  const h = parseInt(m[1],10), mi = parseInt(m[2],10);
+  if (isNaN(h)||isNaN(mi)) return null;
+  return h*60+mi;
+}
+
+function minutesToHHMM(mins){
+  if (mins == null) return '';
+  mins = Math.round(mins);
+  const h = Math.floor(mins/60), m = ((mins%60)+60)%60;
+  return String(h).padStart(2,'0')+':'+String(m).padStart(2,'0');
+}
+
+function roundUpHalfHour(hoursDecimal){
+  if (hoursDecimal <= 0) return 0;
+  return Math.ceil(hoursDecimal*2 - 1e-9)/2;
+}
+
+function toDateOnly(d){
+  const nd = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  return nd;
+}
+function dateKey(d){
+  return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+}
+function parseFlexibleDate(v){
+  if (v instanceof Date) return toDateOnly(v);
+  if (typeof v === 'number'){
+    // excel serial date
+    const utcDays = v - 25569;
+    const ms = utcDays*86400*1000;
+    return toDateOnly(new Date(ms));
+  }
+  const s = String(v).trim();
+  let m = s.match(/^(\d{4})[\/\-\.](\d{1,2})[\/\-\.](\d{1,2})/);
+  if (m) return new Date(parseInt(m[1]), parseInt(m[2])-1, parseInt(m[3]));
+  return null;
+}
+function mondayOnOrBefore(d){
+  const dd = toDateOnly(d);
+  const day = dd.getDay();
+  const diff = (day===0)?6:day-1;
+  dd.setDate(dd.getDate()-diff);
+  return dd;
+}
+function buildWeekStarts(year, month){
+  const firstDay = new Date(year, month-1, 1);
+  const lastDay = new Date(year, month, 0);
+  let weekStart = mondayOnOrBefore(firstDay);
+  const weeks = [];
+  while (weekStart <= lastDay){
+    weeks.push(new Date(weekStart));
+    weekStart = new Date(weekStart);
+    weekStart.setDate(weekStart.getDate()+7);
+  }
+  return weeks;
+}
+function addDays(d, n){
+  const nd = new Date(d);
+  nd.setDate(nd.getDate()+n);
+  return nd;
+}
+// ExcelJS는 Date의 UTC 필드를 기준으로 날짜 일련번호를 기록하므로,
+// 로컬 타임존(KST 등)으로 만든 달력 날짜를 그대로 넣으면 하루가 밀릴 수 있다.
+// 달력상의 연/월/일만 그대로 유지한 UTC 자정 Date로 변환해서 셀에 넣는다.
+function toExcelDate(d){
+  return new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+}
+
+/* =========================================================
+   1. 연장근로 판정기준 (MD 문서 기준) 핵심 계산
+   ========================================================= */
+function classifyPayType(wageTypeText){
+  if (!wageTypeText) return {type:'포괄급여', unknown:true};
+  return {type: wageTypeText.includes('포괄') ? '포괄급여' : '시급제', unknown:false};
+}
+
+// 평일(월~금) 연장근로 판정
+function computeWeekdayOvertime(payType, inMin, outMin, contractEndMin){
+  if (outMin == null) return {hours:0, note:null};
+  if (payType === '포괄급여') return {hours:0, note:null};
+  if (contractEndMin == null) return {hours:0, note:'계약 종업시간 없음(확인필요)'};
+  if (outMin > contractEndMin){
+    return {hours: roundUpHalfHour((outMin-contractEndMin)/60), note:null};
+  }
+  return {hours:0, note:null};
+}
+
+// 주말(토/일) 연장근로 판정 - 전 직원 공통
+const WEEKEND_START = 8*60+30; // 08:30
+function computeWeekendOvertime(inMin, outMin){
+  if (inMin == null || outMin == null) return {hours:null, note:'출퇴근 기록 누락(확인필요)'};
+  const recognizedStart = Math.max(inMin, WEEKEND_START);
+  let worked = outMin - recognizedStart - 60; // 휴게 1시간
+  if (worked < 0) worked = 0;
+  return {hours: roundUpHalfHour(worked/60), note:null};
+}
+
+/* =========================================================
+   2. 상태
+   ========================================================= */
+const state = {
+  scheduleRows: [],      // [{사번,사업장명,본부명,부서명,사원명,직급명,근무지명,시업Min,종업Min,휴게Min,임금형태,payType}]
+  attendanceByName: {},  // { 성명 : [ {date, dow, inMin, outMin, inRaw, outRaw, remark} ] }
+  nameMap: {},           // localStorage 저장: {근태자료성명: 근무시간표사원명}
+  unmatchedNames: [],
+  year: null, month: null,
+  computed: null,        // 분석 결과 캐시
+};
+
+const NAME_MAP_KEY = 'kintai_name_map_v1';
+function loadNameMap(){
+  try { state.nameMap = JSON.parse(localStorage.getItem(NAME_MAP_KEY) || '{}'); }
+  catch(e){ state.nameMap = {}; }
+}
+function saveNameMap(){
+  try { localStorage.setItem(NAME_MAP_KEY, JSON.stringify(state.nameMap)); } catch(e){}
+}
+loadNameMap();
+
+/* =========================================================
+   3. 파일 파싱
+   ========================================================= */
+function readWorkbook(file){
+  return new Promise((resolve, reject)=>{
+    const reader = new FileReader();
+    reader.onload = (e)=>{
+      try{
+        const data = new Uint8Array(e.target.result);
+        const wb = XLSX.read(data, {type:'array', cellDates:true});
+        resolve(wb);
+      }catch(err){ reject(err); }
+    };
+    reader.onerror = reject;
+    reader.readAsArrayBuffer(file);
+  });
+}
+
+function findHeaderRowIndex(aoa, requiredHeaders){
+  for (let i=0;i<Math.min(aoa.length,15);i++){
+    const row = (aoa[i]||[]).map(v=>String(v||'').trim());
+    const hit = requiredHeaders.every(h=> row.some(c=>c.includes(h)));
+    if (hit) return i;
+  }
+  return -1;
+}
+
+function parseSchedule(wb){
+  let best = null;
+  for (const sn of wb.SheetNames){
+    const ws = wb.Sheets[sn];
+    const aoa = XLSX.utils.sheet_to_json(ws, {header:1, raw:true, defval:''});
+    const hIdx = findHeaderRowIndex(aoa, ['사원명','시업','종업']);
+    if (hIdx >= 0){ best = {aoa, hIdx}; break; }
+  }
+  if (!best) throw new Error('근무시간표 양식을 인식하지 못했습니다. (사원명/시업/종업 헤더를 찾을 수 없음)');
+  const header = best.aoa[best.hIdx].map(v=>String(v||'').trim());
+  const col = (name)=> header.findIndex(h=>h===name || h.includes(name));
+  const idx = {
+    사업장명: col('사업장명'), 사원코드: col('사원코드'), 본부명: col('본부명'),
+    부서명: col('부서명'), 사원명: col('사원명'), 직급명: col('직급명'),
+    근무지명: col('근무지명'), 시업: col('시업'), 종업: col('종업'),
+    휴게시간: col('휴게시간'), 임금형태: col('임금형태'),
+  };
+  const rows = [];
+  for (let r = best.hIdx+1; r < best.aoa.length; r++){
+    const row = best.aoa[r];
+    if (!row || !row[idx.사원명]) continue;
+    const wageType = idx.임금형태>=0 ? String(row[idx.임금형태]||'').trim() : '';
+    const pt = classifyPayType(wageType);
+    rows.push({
+      사업장명: idx.사업장명>=0 ? String(row[idx.사업장명]||'').trim() : '',
+      사번: idx.사원코드>=0 ? row[idx.사원코드] : '',
+      본부명: idx.본부명>=0 ? String(row[idx.본부명]||'').trim() : '',
+      부서명: idx.부서명>=0 ? String(row[idx.부서명]||'').trim() : '',
+      사원명: String(row[idx.사원명]||'').trim(),
+      직급명: idx.직급명>=0 ? String(row[idx.직급명]||'').trim() : '',
+      근무지명: idx.근무지명>=0 ? String(row[idx.근무지명]||'').trim() : '',
+      종업Min: idx.종업>=0 ? excelFractionToMinutes(row[idx.종업]) : null,
+      시업Min: idx.시업>=0 ? excelFractionToMinutes(row[idx.시업]) : null,
+      휴게Min: idx.휴게시간>=0 ? excelFractionToMinutes(row[idx.휴게시간]) : null,
+      임금형태: wageType,
+      payType: pt.type,
+      payTypeUnknown: pt.unknown,
+    });
+  }
+  return rows;
+}
+
+function parseAttendance(wb){
+  let best = null;
+  for (const sn of wb.SheetNames){
+    const ws = wb.Sheets[sn];
+    const aoa = XLSX.utils.sheet_to_json(ws, {header:1, raw:true, defval:''});
+    const hIdx = findHeaderRowIndex(aoa, ['근무일자','출근','퇴근']);
+    if (hIdx >= 0){ best = {aoa, hIdx}; break; }
+  }
+  if (!best) throw new Error('근태자료 양식을 인식하지 못했습니다. (근무일자/출근/퇴근 헤더를 찾을 수 없음)');
+  const header = best.aoa[best.hIdx].map(v=>String(v||'').trim());
+  const col = (name)=> header.findIndex(h=>h===name || h.includes(name));
+  const idx = {
+    이름: col('이름'), 부서: col('부서'), 직급: col('직급'),
+    근무일자: col('근무일자'), 근무일명칭: col('근무일명칭'),
+    출근: col('출근'), 퇴근: col('퇴근'),
+  };
+  const byName = {};
+  for (let r = best.hIdx+1; r < best.aoa.length; r++){
+    const row = best.aoa[r];
+    const name = idx.이름>=0 ? String(row[idx.이름]||'').trim() : '';
+    const dateRaw = idx.근무일자>=0 ? row[idx.근무일자] : '';
+    if (!name || !dateRaw) continue; // '총합' 등 요약행 스킵
+    const d = parseFlexibleDate(dateRaw);
+    if (!d) continue;
+    const inRaw = idx.출근>=0 ? row[idx.출근] : '';
+    const outRaw = idx.퇴근>=0 ? row[idx.퇴근] : '';
+    // J열(10번째 컬럼, index 9) = 비고(연차/반차/미승인/지각/조퇴 등)
+    const remark = String(row[9] || '').trim();
+    if (!byName[name]) byName[name] = [];
+    byName[name].push({
+      date: d,
+      dow: d.getDay(),
+      inMin: hhmmToMinutes(inRaw),
+      outMin: hhmmToMinutes(outRaw),
+      inRaw, outRaw,
+      remark,
+    });
+  }
+  return byName;
+}
+
+/* =========================================================
+   4. 이름 매칭
+   ========================================================= */
+function matchNames(){
+  const scheduleNames = new Set(state.scheduleRows.map(r=>r.사원명));
+  const attNames = Object.keys(state.attendanceByName);
+  const unmatched = [];
+  for (const n of attNames){
+    if (scheduleNames.has(n)) continue;
+    if (state.nameMap[n] && scheduleNames.has(state.nameMap[n])) continue;
+    unmatched.push(n);
+  }
+  state.unmatchedNames = unmatched;
+}
+
+function resolvedScheduleName(attName){
+  if (state.scheduleRows.some(r=>r.사원명===attName)) return attName;
+  if (state.nameMap[attName]) return state.nameMap[attName];
+  return null;
+}
+
+function renderNameFix(){
+  const card = document.getElementById('nameFixCard');
+  const box = document.getElementById('nameFixList');
+  if (state.unmatchedNames.length===0){ card.style.display='none'; return; }
+  card.style.display='';
+  const options = state.scheduleRows.map(r=>r.사원명).sort((a,b)=>a.localeCompare(b));
+  box.innerHTML = state.unmatchedNames.map(n=>{
+    const optHtml = '<option value="">-- 근무시간표 이름 선택 --</option>' +
+      options.map(o=>`<option value="${o}">${o}</option>`).join('');
+    return `<div class="link-row">
+      <b style="min-width:110px;">${n}</b> →
+      <select data-att="${n}">${optHtml}</select>
+      <button class="btn-secondary btn-sm" data-link="${n}">연결</button>
+    </div>`;
+  }).join('');
+  box.querySelectorAll('button[data-link]').forEach(btn=>{
+    btn.addEventListener('click', ()=>{
+      const att = btn.getAttribute('data-link');
+      const sel = box.querySelector(`select[data-att="${CSS.escape(att)}"]`);
+      if (!sel.value){ alert('연결할 이름을 선택해주세요.'); return; }
+      state.nameMap[att] = sel.value;
+      saveNameMap();
+      matchNames();
+      renderNameFix();
+      runAnalysis();
+    });
+  });
+}
+
+/* =========================================================
+   5. 분석(계산) 본체
+   ========================================================= */
+function parseRemarkTags(remark){
+  if (!remark) return [];
+  return remark.split(/[,\/·、\s]+/).map(s=>s.trim()).filter(Boolean);
+}
+
+// 하루 분량의 출근/퇴근 셀 표기 + 색상 규칙과 연장근로시간을 계산
+function buildDayCell(emp, rec, isWeekend){
+  const cell = {
+    inText: rec ? minutesToHHMM(rec.inMin) : '',
+    outText: rec ? minutesToHHMM(rec.outMin) : '',
+    inStyle: null,   // {fill, fontColor}
+    outStyle: null,
+    overtime: 0,
+    exception: null,
+  };
+  if (!rec) return cell;
+
+  const tags = parseRemarkTags(rec.remark);
+  const has = (t)=> tags.some(x=>x.includes(t));
+
+  if (has('연차')){
+    cell.inText = '연차'; cell.outText = '연차';
+    cell.inStyle = cell.outStyle = {fill:'FF210298', font:'FFFFFFFF'};
+    cell.overtime = 0;
+    return cell;
+  }
+  if (has('반차')){
+    const isAM = has('오전') || !has('오후');
+    const style = {fill:'FF3C7D22', font:'FFFFFFFF'};
+    if (isAM){ cell.inText = '반차'; cell.inStyle = style; }
+    else { cell.outText = '반차'; cell.outStyle = style; }
+    cell.overtime = 0;
+    return cell;
+  }
+  if (has('미승인')){
+    const style = {fill:'FFFF5050', font:'FFFFFFFF'};
+    if (rec.inMin!=null && rec.outMin==null){ cell.outText='미입력'; cell.outStyle = style; }
+    else if (rec.inMin==null && rec.outMin!=null){ cell.inText='미입력'; cell.inStyle = style; }
+  }
+  if (has('지각') && rec.inMin!=null){
+    cell.inStyle = Object.assign({}, cell.inStyle, {fill:'FFFFF3BF', font:'FFFF0000'});
+  }
+  if (has('조퇴') && rec.outMin!=null){
+    cell.outStyle = Object.assign({}, cell.outStyle, {fill:'FFFFF3BF', font:'FFFF0000'});
+  }
+
+  // 연장근로 계산 (연차/반차 전체 휴무가 아닌 실제 근무일만)
+  if (isWeekend){
+    const r = computeWeekendOvertime(rec.inMin, rec.outMin);
+    cell.overtime = r.hours || 0;
+    if (r.note) cell.exception = r.note;
+  } else {
+    const r = computeWeekdayOvertime(emp.payType, rec.inMin, rec.outMin, emp.종업Min);
+    cell.overtime = r.hours || 0;
+    if (r.note) cell.exception = r.note;
+  }
+  // 출퇴근 한쪽만 기록되어 있고 비고에 사유가 없는 경우 -> 확인 필요
+  if (!cell.exception && ((rec.inMin==null) !== (rec.outMin==null)) && !has('미승인') && !has('연차') && !has('반차')){
+    cell.exception = '출근/퇴근 중 한쪽 기록 누락';
+  }
+  return cell;
+}
+
+function runAnalysis(){
+  const year = parseInt(document.getElementById('selYear').value,10);
+  const month = parseInt(document.getElementById('selMonth').value,10);
+  state.year = year; state.month = month;
+
+  const weekStarts = buildWeekStarts(year, month);
+  const employees = state.scheduleRows.slice().sort((a,b)=> (a.사번+'').localeCompare(b.사번+''));
+
+  const weeks = weekStarts.map(ws=>({
+    start: ws,
+    days: Array.from({length:7}, (_,i)=> addDays(ws,i)),
+  }));
+
+  const exceptions = [];
+  const perEmployee = employees.map(emp=>{
+    const attRecords = {};
+    // 근태자료에서 이 직원 이름으로 매칭되는 데이터 모으기 (이름구분 매핑 역방향 포함)
+    for (const attName of Object.keys(state.attendanceByName)){
+      if (resolvedScheduleName(attName) === emp.사원명){
+        for (const rec of state.attendanceByName[attName]){
+          attRecords[dateKey(rec.date)] = rec;
+        }
+      }
+    }
+    const weekData = weeks.map(w=>{
+      const cells = w.days.map(d=>{
+        const isWeekend = d.getDay()===0 || d.getDay()===6;
+        const rec = attRecords[dateKey(d)] || null;
+        const cell = buildDayCell(emp, rec, isWeekend);
+        cell.date = d;
+        cell.inMonth = (d.getMonth()+1===month && d.getFullYear()===year);
+        if (cell.exception){
+          exceptions.push({
+            이름: emp.사원명, 날짜: dateKey(d), 요일: DOW_KO[d.getDay()],
+            출근: cell.inText||rec?.inRaw||'', 퇴근: cell.outText||rec?.outRaw||'',
+            비고: rec?.remark||'', 사유: cell.exception,
+          });
+        }
+        return cell;
+      });
+      return cells;
+    });
+
+    // 월간 집계
+    let weekdayOtDays=0, satOtDays=0, sunOtDays=0, totalOt=0, lateCnt=0, earlyCnt=0, yeonchaCnt=0, banchaCnt=0;
+    weekData.forEach(cells=>{
+      cells.forEach(c=>{
+        if (!c.inMonth) return;
+        const dow = c.date.getDay();
+        if (c.overtime>0){
+          totalOt += c.overtime;
+          if (dow===0) sunOtDays++;
+          else if (dow===6) satOtDays++;
+          else weekdayOtDays++;
+        }
+        if (c.inStyle && c.inStyle.font==='FFFF0000') lateCnt++;
+        if (c.outStyle && c.outStyle.font==='FFFF0000') earlyCnt++;
+        if (c.inText==='연차') yeonchaCnt++;
+        if (c.inText==='반차' || c.outText==='반차') banchaCnt++;
+      });
+    });
+
+    return {emp, weekData, summary:{weekdayOtDays, satOtDays, sunOtDays, totalOt, lateCnt, earlyCnt, yeonchaCnt, banchaCnt}};
+  });
+
+  state.computed = {year, month, weeks, perEmployee, exceptions};
+  renderResults();
+}
+
+/* =========================================================
+   6. 결과 렌더링
+   ========================================================= */
+function renderResults(){
+  const c = state.computed;
+  document.getElementById('resultCard').style.display='';
+
+  const totalOt = c.perEmployee.reduce((s,e)=>s+e.summary.totalOt,0);
+  const totalLate = c.perEmployee.reduce((s,e)=>s+e.summary.lateCnt,0);
+  const totalEarly = c.perEmployee.reduce((s,e)=>s+e.summary.earlyCnt,0);
+  document.getElementById('summaryGrid').innerHTML = `
+    <div class="stat"><div class="n">${c.perEmployee.length}</div><div class="l">대상 인원</div></div>
+    <div class="stat"><div class="n">${c.weeks.length}주</div><div class="l">${c.year}년 ${c.month}월 주차 수</div></div>
+    <div class="stat"><div class="n">${totalOt.toFixed(1)}h</div><div class="l">총 연장근로시간 합계</div></div>
+    <div class="stat"><div class="n">${totalLate}</div><div class="l">지각 건수</div></div>
+    <div class="stat"><div class="n">${totalEarly}</div><div class="l">조퇴 건수</div></div>
+    <div class="stat"><div class="n">${c.exceptions.length}</div><div class="l">확인 필요 건수</div></div>
+  `;
+
+  const exBody = document.querySelector('#exceptionTable tbody');
+  if (c.exceptions.length){
+    document.getElementById('exceptionDetails').style.display='';
+    exBody.innerHTML = c.exceptions.map(e=>`<tr><td>${e.이름}</td><td>${e.날짜}</td><td>${e.요일}</td><td>${e.출근}</td><td>${e.퇴근}</td><td>${e.비고}</td><td>${e.사유}</td></tr>`).join('');
+  } else {
+    document.getElementById('exceptionDetails').style.display='none';
+  }
+
+  const wpHost = document.getElementById('weekPreviews');
+  wpHost.innerHTML = c.weeks.map((w,wi)=>{
+    const head = w.days.map(d=>`${d.getMonth()+1}/${d.getDate()}(${DOW_KO[d.getDay()]})`).join('</th><th colspan="3">');
+    const rows = c.perEmployee.map(pe=>{
+      const emp = pe.emp;
+      const cells = pe.weekData[wi];
+      const tds = cells.map(cc=>{
+        const inSt = cc.inStyle ? `style="background:#${cc.inStyle.fill.slice(2)};color:#${cc.inStyle.font.slice(2)};"` : '';
+        const outSt = cc.outStyle ? `style="background:#${cc.outStyle.fill.slice(2)};color:#${cc.outStyle.font.slice(2)};"` : '';
+        const dim = cc.inMonth ? '' : 'opacity:.4;';
+        return `<td style="${dim}" ${inSt}>${cc.inText}</td><td style="${dim}" ${outSt}>${cc.outText}</td><td style="${dim}">${cc.overtime||''}</td>`;
+      }).join('');
+      const weekTotal = cells.filter(cc=>cc.inMonth).reduce((s,cc)=>s+ (cc.overtime||0),0);
+      return `<tr><td>${emp.사원명}</td>${tds}<td><b>${weekTotal||0}</b></td></tr>`;
+    }).join('');
+    return `<h3 style="font-size:13px;margin:16px 0 6px;">${wi+1}주차 (${w.days[0].getMonth()+1}/${w.days[0].getDate()} ~ ${w.days[6].getMonth()+1}/${w.days[6].getDate()})</h3>
+      <div class="scrollx"><table><thead><tr><th rowspan="2">이름</th><th colspan="3">${head}</th><th rowspan="2">주연장</th></tr>
+      <tr>${w.days.map(()=>'<th>출근</th><th>퇴근</th><th>연장</th>').join('')}</tr></thead>
+      <tbody>${rows}</tbody></table></div>`;
+  }).join('');
+}
+
+/* =========================================================
+   7. 엑셀 생성 (근태기록부 양식)
+   ========================================================= */
+const THIN = {style:'thin', color:{argb:'FFBFBFBF'}};
+const BORDER_ALL = {top:THIN,left:THIN,bottom:THIN,right:THIN};
+
+async function buildWorkbook(){
+  const c = state.computed;
+  const wb = new ExcelJS.Workbook();
+
+  // ---- 당월근태 (요약) ----
+  const sum = wb.addWorksheet('당월근태');
+  sum.columns = [
+    {width:10},{width:13},{width:13},{width:15},{width:8},
+    {width:7},{width:7},{width:7},{width:2},{width:9},{width:2},
+    {width:7},{width:7},{width:2},{width:7},{width:7},
+  ];
+  sum.mergeCells('A1:A2'); sum.mergeCells('B1:B2'); sum.mergeCells('C1:C2'); sum.mergeCells('D1:D2'); sum.mergeCells('E1:E2');
+  sum.mergeCells('F1:H1'); sum.mergeCells('J1:K1'); sum.mergeCells('L1:M1');
+  sum.getCell('A1').value='사번'; sum.getCell('B1').value='본부'; sum.getCell('C1').value='부서명';
+  sum.getCell('D1').value='이름'; sum.getCell('E1').value='직급';
+  sum.getCell('F1').value='총 연장근로 일수'; sum.getCell('J1').value='근태특이'; sum.getCell('L1').value='휴가';
+  sum.getCell('I1').value='총 연장시간';
+  sum.getCell('F2').value='평일'; sum.getCell('G2').value='토요일'; sum.getCell('H2').value='일요일';
+  sum.getCell('J2').value='지각'; sum.getCell('K2').value='조퇴'; sum.getCell('L2').value='연차'; sum.getCell('M2').value='반차';
+  [1,2].forEach(r=>{
+    sum.getRow(r).eachCell(cell=>{
+      cell.font = {name:'맑은 고딕', size:10, bold:true};
+      cell.alignment = {horizontal:'center', vertical:'middle', wrapText:true};
+      cell.fill = {type:'pattern', pattern:'solid', fgColor:{argb:'FFEAF0FB'}};
+      cell.border = BORDER_ALL;
+    });
+  });
+  c.perEmployee.forEach((pe, i)=>{
+    const r = i+3; const emp = pe.emp; const s = pe.summary;
+    const row = sum.getRow(r);
+    row.values = [emp.사번, emp.본부명, emp.부서명, emp.사원명, emp.직급명,
+      s.weekdayOtDays, s.satOtDays, s.sunOtDays, Math.round(s.totalOt*10)/10,
+      s.lateCnt, s.earlyCnt, s.yeonchaCnt, s.banchaCnt];
+    row.eachCell({includeEmpty:true},cell=>{
+      cell.font = {name:'맑은 고딕', size:10};
+      cell.alignment = {horizontal:'center', vertical:'middle'};
+      cell.border = BORDER_ALL;
+    });
+  });
+
+  // ---- 주차 시트 ----
+  const dayColStarts = [6,9,12,15,18,21,24]; // F,I,L,O,R,U,X (1-based col index)
+  c.weeks.forEach((w, wi)=>{
+    const ws = wb.addWorksheet((wi+1)+'주');
+    ws.columns = [
+      {width:9},{width:12},{width:12},{width:15},{width:7},
+      ...Array.from({length:21},()=>({width:6})),
+      {width:7},
+    ];
+    // 헤더
+    ws.mergeCells(1,1,2,1); ws.mergeCells(1,2,2,2); ws.mergeCells(1,3,2,3); ws.mergeCells(1,4,2,4); ws.mergeCells(1,5,2,5);
+    ws.getCell(1,1).value='사번'; ws.getCell(1,2).value='본부'; ws.getCell(1,3).value='부서명';
+    ws.getCell(1,4).value='이름'; ws.getCell(1,5).value='직급';
+    dayColStarts.forEach((col,di)=>{
+      ws.mergeCells(1,col,1,col+2);
+      ws.getCell(1,col).value = toExcelDate(w.days[di]);
+      ws.getCell(1,col).numFmt = 'mm"/"dd"("aaa")"';
+      ws.getCell(2,col).value='출근'; ws.getCell(2,col+1).value='퇴근'; ws.getCell(2,col+2).value='연장';
+    });
+    ws.mergeCells(1,27,2,27);
+    ws.getCell(1,27).value = (wi+1)+'주';
+    ws.getCell(2,27).value = '연장';
+
+    for (let r=1;r<=2;r++){
+      ws.getRow(r).eachCell({includeEmpty:true}, cell=>{
+        cell.font = {name:'맑은 고딕', size:10, bold:true};
+        cell.alignment = {horizontal:'center', vertical:'middle', wrapText:true};
+        cell.border = BORDER_ALL;
+      });
+    }
+    ws.getCell(1,27).fill = {type:'pattern', pattern:'solid', fgColor:{argb:'FFFFFFCC'}};
+    ws.getCell(2,27).fill = {type:'pattern', pattern:'solid', fgColor:{argb:'FFFFFFCC'}};
+
+    c.perEmployee.forEach((pe, i)=>{
+      const r = i+3; const emp = pe.emp; const cells = pe.weekData[wi];
+      const row = ws.getRow(r);
+      row.getCell(1).value = emp.사번; row.getCell(2).value = emp.본부명;
+      row.getCell(3).value = emp.부서명; row.getCell(4).value = emp.사원명; row.getCell(5).value = emp.직급명;
+      [1,2,3,4,5].forEach(ci=>{
+        const cell = row.getCell(ci);
+        cell.font = {name:'맑은 고딕', size:10};
+        cell.alignment = {horizontal:'center', vertical:'middle'};
+        cell.border = BORDER_ALL;
+      });
+
+      const inMonthOtCols = [];
+      cells.forEach((cc, di)=>{
+        const base = dayColStarts[di];
+        const inCell = row.getCell(base), outCell = row.getCell(base+1), otCell = row.getCell(base+2);
+        inCell.value = cc.inText || null;
+        outCell.value = cc.outText || null;
+        otCell.value = cc.overtime ? cc.overtime : null;
+        otCell.numFmt = '0.0';
+        [inCell,outCell,otCell].forEach(cell=>{
+          cell.font = {name:'맑은 고딕', size:10};
+          cell.alignment = {horizontal:'center', vertical:'middle'};
+          cell.border = BORDER_ALL;
+        });
+        if (cc.inStyle){
+          inCell.fill = {type:'pattern', pattern:'solid', fgColor:{argb:cc.inStyle.fill}};
+          inCell.font = {name:'맑은 고딕', size:10, color:{argb:cc.inStyle.font}};
+        }
+        if (cc.outStyle){
+          outCell.fill = {type:'pattern', pattern:'solid', fgColor:{argb:cc.outStyle.fill}};
+          outCell.font = {name:'맑은 고딕', size:10, color:{argb:cc.outStyle.font}};
+        }
+        if (cc.inMonth) inMonthOtCols.push(otCell.$col ? otCell.$col : (ws.getColumn(base+2).letter));
+      });
+      // AA = 해당 주, 당월(이번 달)에 해당하는 날짜의 연장만 합산
+      const colLetters = cells.map((cc,di)=> cc.inMonth ? ws.getColumn(dayColStarts[di]+2).letter : null).filter(Boolean);
+      const aaCell = row.getCell(27);
+      if (colLetters.length){
+        aaCell.value = {formula: 'SUM(' + colLetters.map(l=>l+r).join(',') + ')'};
+      } else {
+        aaCell.value = 0;
+      }
+      aaCell.numFmt = '0.0';
+      aaCell.font = {name:'맑은 고딕', size:10, bold:true};
+      aaCell.alignment = {horizontal:'center', vertical:'middle'};
+      aaCell.fill = {type:'pattern', pattern:'solid', fgColor:{argb:'FFFFFFCC'}};
+      aaCell.border = BORDER_ALL;
+    });
+  });
+
+  return wb;
+}
+
+/* =========================================================
+   8. 이벤트 바인딩
+   ========================================================= */
+const selYear = document.getElementById('selYear');
+const selMonth = document.getElementById('selMonth');
+(function initYearMonth(){
+  const now = new Date();
+  for (let y=now.getFullYear()+1; y>=now.getFullYear()-3; y--){
+    const opt = document.createElement('option'); opt.value=y; opt.textContent=y+'년';
+    selYear.appendChild(opt);
+  }
+  for (let m=1;m<=12;m++){
+    const opt = document.createElement('option'); opt.value=m; opt.textContent=m+'월';
+    selMonth.appendChild(opt);
+  }
+  selYear.value = now.getFullYear();
+  selMonth.value = now.getMonth()+1;
+})();
+
+let scheduleLoaded=false, attendanceLoaded=false;
+function refreshAnalyzeBtn(){
+  document.getElementById('btnAnalyze').disabled = !(scheduleLoaded && attendanceLoaded);
+}
+
+document.getElementById('fileSchedule').addEventListener('change', async (e)=>{
+  const f = e.target.files[0]; if (!f) return;
+  try{
+    const wb = await readWorkbook(f);
+    state.scheduleRows = parseSchedule(wb);
+    scheduleLoaded = true;
+    document.getElementById('scheduleStatus').innerHTML = `<span class="ok">✔ ${state.scheduleRows.length}명 인식 완료</span> (${f.name})`;
+  }catch(err){
+    scheduleLoaded = false;
+    document.getElementById('scheduleStatus').innerHTML = `<span class="bad">✖ ${err.message}</span>`;
+  }
+  refreshAnalyzeBtn();
+});
+
+document.getElementById('fileAttendance').addEventListener('change', async (e)=>{
+  const f = e.target.files[0]; if (!f) return;
+  try{
+    const wb = await readWorkbook(f);
+    state.attendanceByName = parseAttendance(wb);
+    attendanceLoaded = true;
+    const nEmp = Object.keys(state.attendanceByName).length;
+    const nRows = Object.values(state.attendanceByName).reduce((s,a)=>s+a.length,0);
+    document.getElementById('attendanceStatus').innerHTML = `<span class="ok">✔ ${nEmp}명 / ${nRows}건 인식 완료</span> (${f.name})`;
+  }catch(err){
+    attendanceLoaded = false;
+    document.getElementById('attendanceStatus').innerHTML = `<span class="bad">✖ ${err.message}</span>`;
+  }
+  refreshAnalyzeBtn();
+});
+
+document.getElementById('btnAnalyze').addEventListener('click', ()=>{
+  matchNames();
+  renderNameFix();
+  runAnalysis();
+});
+
+document.getElementById('btnDownload').addEventListener('click', async ()=>{
+  const btn = document.getElementById('btnDownload');
+  btn.disabled = true; btn.textContent = '생성 중...';
+  try{
+    const wb = await buildWorkbook();
+    const buf = await wb.xlsx.writeBuffer();
+    const blob = new Blob([buf], {type:'application/octet-stream'});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${state.year}년 ${state.month}월 근태기록부.xlsx`;
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  }catch(err){
+    alert('엑셀 생성 중 오류: '+err.message);
+    console.error(err);
+  }
+  btn.disabled = false; btn.textContent = '📥 근태기록부 엑셀 다운로드';
+});
+</script>
+</body>
+</html>
