@@ -247,11 +247,17 @@ function computeWeekdayOvertime(payType, inMin, outMin, contractEndMin){
 }
 
 // 주말(토/일) 연장근로 판정 - 전 직원 공통
-const WEEKEND_START = 8*60+30; // 08:30
+const WEEKEND_START = 8*60+30; // 08:30 (실제 출근시간과 관계없이 시업시간으로 고정)
+const WEEKEND_REF_END = 19*60; // 19:00 기준 종업시간
+const WEEKEND_END_GRACE_MIN = 10; // 19:00 초과~19:10 이내 퇴근은 반올림 없이 19:00 종업으로 간주
 function computeWeekendOvertime(inMin, outMin){
   if (inMin == null || outMin == null) return {hours:null, note:'출퇴근 기록 누락(확인필요)'};
-  const recognizedStart = Math.max(inMin, WEEKEND_START);
-  let worked = outMin - recognizedStart - 60; // 휴게 1시간
+  const recognizedStart = WEEKEND_START; // 출근시간과 관계없이 08:30을 시업시간으로 계산
+  let effectiveOut = outMin;
+  if (outMin > WEEKEND_REF_END && outMin <= WEEKEND_REF_END + WEEKEND_END_GRACE_MIN){
+    effectiveOut = WEEKEND_REF_END; // 예: 19:05 퇴근 → 19:00까지만 근무한 것으로 계산(반올림 안 함)
+  }
+  let worked = effectiveOut - recognizedStart - 60; // 휴게 1시간
   if (worked < 0) worked = 0;
   return {hours: roundUpHalfHour(worked/60), note:null};
 }
