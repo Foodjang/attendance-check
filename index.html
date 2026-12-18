@@ -382,6 +382,35 @@ function parseAttendance(wb){
   return byName;
 }
 
+// 근태자료에 실제로 들어있는 날짜들 중 가장 많이 등장하는 연-월을 찾는다.
+// (업로드한 근태자료 파일의 "대상 월"을 자동으로 맞추기 위함 — 수동으로 연/월을
+//  잘못 선택해서 엉뚱한 달의 근태기록부가 만들어지는 것을 방지)
+function detectYearMonthFromAttendance(attendanceByName){
+  const counts = {};
+  for (const name in attendanceByName){
+    for (const rec of attendanceByName[name]){
+      const key = rec.date.getFullYear()+'-'+(rec.date.getMonth()+1);
+      counts[key] = (counts[key]||0)+1;
+    }
+  }
+  let best=null, bestCount=-1;
+  for (const k in counts){ if (counts[k] > bestCount){ bestCount = counts[k]; best = k; } }
+  if (!best) return null;
+  const [y,m] = best.split('-').map(Number);
+  return {year:y, month:m};
+}
+
+function applyDetectedYearMonth(ym){
+  if (!ym) return;
+  if (![...selYear.options].some(o=>parseInt(o.value,10)===ym.year)){
+    const opt = document.createElement('option');
+    opt.value = ym.year; opt.textContent = ym.year+'년';
+    selYear.appendChild(opt);
+  }
+  selYear.value = ym.year;
+  selMonth.value = ym.month;
+}
+
 /* =========================================================
    4. 이름 매칭
    ========================================================= */
@@ -809,7 +838,10 @@ document.getElementById('fileAttendance').addEventListener('change', async (e)=>
     attendanceLoaded = true;
     const nEmp = Object.keys(state.attendanceByName).length;
     const nRows = Object.values(state.attendanceByName).reduce((s,a)=>s+a.length,0);
-    document.getElementById('attendanceStatus').innerHTML = `<span class="ok">✔ ${nEmp}명 / ${nRows}건 인식 완료</span> (${f.name})`;
+    const ym = detectYearMonthFromAttendance(state.attendanceByName);
+    applyDetectedYearMonth(ym);
+    const ymText = ym ? ` → <b>${ym.year}년 ${ym.month}월</b> 데이터로 자동 인식` : '';
+    document.getElementById('attendanceStatus').innerHTML = `<span class="ok">✔ ${nEmp}명 / ${nRows}건 인식 완료</span> (${f.name})${ymText}`;
   }catch(err){
     attendanceLoaded = false;
     document.getElementById('attendanceStatus').innerHTML = `<span class="bad">✖ ${err.message}</span>`;
