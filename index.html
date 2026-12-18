@@ -522,6 +522,9 @@ function runAnalysis(){
         }
       }
     }
+    // 근태자료에 데이터가 전혀 없는 직원(다른 사업장 등)은 근태기록부에서 제외
+    if (Object.keys(attRecords).length === 0) return null;
+
     const weekData = weeks.map(w=>{
       const cells = w.days.map(d=>{
         const isWeekend = d.getDay()===0 || d.getDay()===6;
@@ -561,7 +564,7 @@ function runAnalysis(){
     });
 
     return {emp, weekData, summary:{weekdayOtDays, satOtDays, sunOtDays, totalOt, lateCnt, earlyCnt, yeonchaCnt, banchaCnt}};
-  });
+  }).filter(Boolean);
 
   state.computed = {year, month, weeks, perEmployee, exceptions};
   renderResults();
@@ -629,25 +632,35 @@ async function buildWorkbook(){
   // ---- 당월근태 (요약) ----
   const sum = wb.addWorksheet('당월근태');
   sum.columns = [
-    {width:10},{width:13},{width:13},{width:15},{width:8},
-    {width:7},{width:7},{width:7},{width:2},{width:9},{width:2},
-    {width:7},{width:7},{width:2},{width:7},{width:7},
+    {width:9},{width:12.125},{width:12},{width:15.5},{width:7.375},
+    {width:7.5},{width:7.5},{width:7.5},{width:7.5},{width:7.5},{width:7.5},{width:7.5},{width:7.5},
   ];
   sum.mergeCells('A1:A2'); sum.mergeCells('B1:B2'); sum.mergeCells('C1:C2'); sum.mergeCells('D1:D2'); sum.mergeCells('E1:E2');
-  sum.mergeCells('F1:H1'); sum.mergeCells('J1:K1'); sum.mergeCells('L1:M1');
+  sum.mergeCells('F1:H1'); sum.mergeCells('I1:I2'); sum.mergeCells('J1:K1'); sum.mergeCells('L1:M1');
   sum.getCell('A1').value='사번'; sum.getCell('B1').value='본부'; sum.getCell('C1').value='부서명';
   sum.getCell('D1').value='이름'; sum.getCell('E1').value='직급';
   sum.getCell('F1').value='총 연장근로 일수'; sum.getCell('J1').value='근태특이'; sum.getCell('L1').value='휴가';
   sum.getCell('I1').value='총 연장시간';
   sum.getCell('F2').value='평일'; sum.getCell('G2').value='토요일'; sum.getCell('H2').value='일요일';
   sum.getCell('J2').value='지각'; sum.getCell('K2').value='조퇴'; sum.getCell('L2').value='연차'; sum.getCell('M2').value='반차';
+
+  const HEADER_FILL_ID   = 'FFF2F2F2'; // 사번~직급
+  const HEADER_FILL_OT   = 'FFDCE6F1'; // 총 연장근로 일수 + 총 연장시간 (연한 파랑)
+  const HEADER_FILL_NOTE = 'FFFFF2CC'; // 근태특이 (연한 노랑)
+  const HEADER_FILL_LEAVE= 'FFE2EFDA'; // 휴가 (연한 초록/회색 계열)
+  const headerFillByCol = {A:HEADER_FILL_ID,B:HEADER_FILL_ID,C:HEADER_FILL_ID,D:HEADER_FILL_ID,E:HEADER_FILL_ID,
+    F:HEADER_FILL_OT,G:HEADER_FILL_OT,H:HEADER_FILL_OT,I:HEADER_FILL_OT,
+    J:HEADER_FILL_NOTE,K:HEADER_FILL_NOTE, L:HEADER_FILL_LEAVE,M:HEADER_FILL_LEAVE};
+
   [1,2].forEach(r=>{
-    sum.getRow(r).eachCell(cell=>{
+    sum.getRow(r).eachCell({includeEmpty:true}, cell=>{
+      const colLetter = cell.address.replace(/[0-9]/g,'');
       cell.font = {name:'맑은 고딕', size:10, bold:true};
       cell.alignment = {horizontal:'center', vertical:'middle', wrapText:true};
-      cell.fill = {type:'pattern', pattern:'solid', fgColor:{argb:'FFEAF0FB'}};
+      cell.fill = {type:'pattern', pattern:'solid', fgColor:{argb: headerFillByCol[colLetter] || HEADER_FILL_ID}};
       cell.border = BORDER_ALL;
     });
+    sum.getRow(r).height = 17.25;
   });
   c.perEmployee.forEach((pe, i)=>{
     const r = i+3; const emp = pe.emp; const s = pe.summary;
@@ -660,6 +673,7 @@ async function buildWorkbook(){
       cell.alignment = {horizontal:'center', vertical:'middle'};
       cell.border = BORDER_ALL;
     });
+    row.height = 17.25;
   });
 
   // ---- 주차 시트 ----
