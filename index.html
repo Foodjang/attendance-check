@@ -574,7 +574,7 @@ function runAnalysis(){
     });
 
     // 월간 집계
-    let weekdayOtDays=0, satOtDays=0, sunOtDays=0, totalOt=0, lateCnt=0, earlyCnt=0, yeonchaCnt=0, banchaCnt=0;
+    let weekdayOtDays=0, satOtDays=0, sunOtDays=0, totalOt=0, lateCnt=0, earlyCnt=0, yeonchaCnt=0, banchaCnt=0, miipnyeokCnt=0;
     weekData.forEach(cells=>{
       cells.forEach(c=>{
         if (!c.inMonth) return;
@@ -589,10 +589,12 @@ function runAnalysis(){
         if (c.outStyle && c.outStyle.font==='FFFF0000') earlyCnt++;
         if (c.inText==='연차') yeonchaCnt++;
         if (c.inText==='반차' || c.outText==='반차') banchaCnt++;
+        if (c.inText==='미입력') miipnyeokCnt++;
+        if (c.outText==='미입력') miipnyeokCnt++;
       });
     });
 
-    return {emp, weekData, summary:{weekdayOtDays, satOtDays, sunOtDays, totalOt, lateCnt, earlyCnt, yeonchaCnt, banchaCnt}};
+    return {emp, weekData, summary:{weekdayOtDays, satOtDays, sunOtDays, totalOt, lateCnt, earlyCnt, yeonchaCnt, banchaCnt, miipnyeokCnt}};
   }).filter(Boolean);
 
   state.computed = {year, month, weeks, perEmployee, exceptions};
@@ -653,6 +655,8 @@ function renderResults(){
    ========================================================= */
 const THIN = {style:'thin', color:{argb:'FFBFBFBF'}};
 const BORDER_ALL = {top:THIN,left:THIN,bottom:THIN,right:THIN};
+const DOUBLE_GRAY = {style:'double', color:{argb:'FF808080'}};
+const THICK_BLACK = {style:'thick', color:{argb:'FF000000'}};
 
 async function buildWorkbook(){
   const c = state.computed;
@@ -662,16 +666,17 @@ async function buildWorkbook(){
   const sum = wb.addWorksheet('당월근태');
   sum.columns = [
     {width:9},{width:12.125},{width:12},{width:15.5},{width:7.375},
-    {width:7.5},{width:7.5},{width:7.5},{width:7.5},{width:7.5},{width:7.5},{width:7.5},{width:7.5},
+    {width:7.5},{width:7.5},{width:7.5},{width:7.5},{width:7.5},{width:7.5},{width:7.5},{width:7.5},{width:7.5},
   ];
   sum.mergeCells('A1:A2'); sum.mergeCells('B1:B2'); sum.mergeCells('C1:C2'); sum.mergeCells('D1:D2'); sum.mergeCells('E1:E2');
-  sum.mergeCells('F1:H1'); sum.mergeCells('I1:I2'); sum.mergeCells('J1:K1'); sum.mergeCells('L1:M1');
+  sum.mergeCells('F1:H1'); sum.mergeCells('I1:I2'); sum.mergeCells('J1:L1'); sum.mergeCells('M1:N1');
   sum.getCell('A1').value='사번'; sum.getCell('B1').value='본부'; sum.getCell('C1').value='부서명';
   sum.getCell('D1').value='이름'; sum.getCell('E1').value='직급';
-  sum.getCell('F1').value='총 연장근로 일수'; sum.getCell('J1').value='근태특이'; sum.getCell('L1').value='휴가';
+  sum.getCell('F1').value='총 연장근로 일수'; sum.getCell('J1').value='근태특이'; sum.getCell('M1').value='휴가';
   sum.getCell('I1').value='총 연장시간';
   sum.getCell('F2').value='평일'; sum.getCell('G2').value='토요일'; sum.getCell('H2').value='일요일';
-  sum.getCell('J2').value='지각'; sum.getCell('K2').value='조퇴'; sum.getCell('L2').value='연차'; sum.getCell('M2').value='반차';
+  sum.getCell('J2').value='미입력'; sum.getCell('K2').value='지각'; sum.getCell('L2').value='조퇴';
+  sum.getCell('M2').value='연차'; sum.getCell('N2').value='반차';
 
   const HEADER_FILL_ID   = 'FFF2F2F2'; // 사번~직급
   const HEADER_FILL_OT   = 'FFDCE6F1'; // 총 연장근로 일수 + 총 연장시간 (연한 파랑)
@@ -679,7 +684,7 @@ async function buildWorkbook(){
   const HEADER_FILL_LEAVE= 'FFE2EFDA'; // 휴가 (연한 초록/회색 계열)
   const headerFillByCol = {A:HEADER_FILL_ID,B:HEADER_FILL_ID,C:HEADER_FILL_ID,D:HEADER_FILL_ID,E:HEADER_FILL_ID,
     F:HEADER_FILL_OT,G:HEADER_FILL_OT,H:HEADER_FILL_OT,I:HEADER_FILL_OT,
-    J:HEADER_FILL_NOTE,K:HEADER_FILL_NOTE, L:HEADER_FILL_LEAVE,M:HEADER_FILL_LEAVE};
+    J:HEADER_FILL_NOTE,K:HEADER_FILL_NOTE,L:HEADER_FILL_NOTE, M:HEADER_FILL_LEAVE,N:HEADER_FILL_LEAVE};
 
   [1,2].forEach(r=>{
     sum.getRow(r).eachCell({includeEmpty:true}, cell=>{
@@ -696,7 +701,7 @@ async function buildWorkbook(){
     const row = sum.getRow(r);
     row.values = [emp.사번, emp.본부명, emp.부서명, emp.사원명, emp.직급명,
       s.weekdayOtDays, s.satOtDays, s.sunOtDays, Math.round(s.totalOt*10)/10,
-      s.lateCnt, s.earlyCnt, s.yeonchaCnt, s.banchaCnt];
+      s.miipnyeokCnt, s.lateCnt, s.earlyCnt, s.yeonchaCnt, s.banchaCnt];
     row.eachCell({includeEmpty:true},cell=>{
       cell.font = {name:'맑은 고딕', size:10};
       cell.alignment = {horizontal:'center', vertical:'middle'};
@@ -775,18 +780,49 @@ async function buildWorkbook(){
       });
       // AA = 해당 주, 당월(이번 달)에 해당하는 날짜의 연장만 합산
       const colLetters = cells.map((cc,di)=> cc.inMonth ? ws.getColumn(dayColStarts[di]+2).letter : null).filter(Boolean);
+      const weeklyTotal = cells.filter(cc=>cc.inMonth).reduce((s,cc)=>s+(cc.overtime||0),0);
       const aaCell = row.getCell(27);
       if (colLetters.length){
-        aaCell.value = {formula: 'SUM(' + colLetters.map(l=>l+r).join(',') + ')'};
+        aaCell.value = {formula: 'SUM(' + colLetters.map(l=>l+r).join(',') + ')', result: Math.round(weeklyTotal*10)/10};
       } else {
         aaCell.value = 0;
       }
       aaCell.numFmt = '0.0';
-      aaCell.font = {name:'맑은 고딕', size:10, bold:true};
       aaCell.alignment = {horizontal:'center', vertical:'middle'};
-      aaCell.fill = {type:'pattern', pattern:'solid', fgColor:{argb:'FFFFFFCC'}};
       aaCell.border = BORDER_ALL;
+      // 주간 총 연장근로시간이 12시간을 초과하면 빨간 배경 + 흰 글씨로 강조
+      if (weeklyTotal > 12){
+        aaCell.font = {name:'맑은 고딕', size:10, bold:true, color:{argb:'FFFFFFFF'}};
+        aaCell.fill = {type:'pattern', pattern:'solid', fgColor:{argb:'FFFF0000'}};
+      } else {
+        aaCell.font = {name:'맑은 고딕', size:10, bold:true};
+        aaCell.fill = {type:'pattern', pattern:'solid', fgColor:{argb:'FFFFFFCC'}};
+      }
     });
+
+    // ---- 보조 테두리 연출 ----
+    const lastRow = 2 + c.perEmployee.length;
+    // 1) 요일(날짜) 그룹 사이 구분선 = 회색 이중선 (E|F, H|I, K|L, N|O, Q|R, T|U, W|X 경계)
+    const groupBoundaryCols = [5,8,11,14,17,20,23];
+    groupBoundaryCols.forEach(col=>{
+      for (let r=1;r<=lastRow;r++){
+        const leftCell = ws.getCell(r, col);
+        const rightCell = ws.getCell(r, col+1);
+        leftCell.border = {...leftCell.border, right: DOUBLE_GRAY};
+        rightCell.border = {...rightCell.border, left: DOUBLE_GRAY};
+      }
+    });
+    // 2) 헤더(2행)와 첫 데이터행(3행) 사이 = 회색 이중선
+    for (let col=1; col<=27; col++){
+      const r2 = ws.getCell(2,col), r3 = ws.getCell(3,col);
+      r2.border = {...r2.border, bottom: DOUBLE_GRAY};
+      r3.border = {...r3.border, top: DOUBLE_GRAY};
+    }
+    // 3) AA(주간 연장 합계)열 = 검은색 굵은선으로 강조
+    for (let r=1; r<=lastRow; r++){
+      const cell = ws.getCell(r,27);
+      cell.border = {top:THICK_BLACK, left:THICK_BLACK, bottom:THICK_BLACK, right:THICK_BLACK};
+    }
   });
 
   return wb;
