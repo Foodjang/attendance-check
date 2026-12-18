@@ -740,8 +740,12 @@ async function buildWorkbook(){
         cell.border = BORDER_ALL;
       });
     }
-    ws.getCell(1,27).fill = {type:'pattern', pattern:'solid', fgColor:{argb:'FFFFFFCC'}};
-    ws.getCell(2,27).fill = {type:'pattern', pattern:'solid', fgColor:{argb:'FFFFFFCC'}};
+    ws.getCell(1,27).fill = {type:'pattern', pattern:'solid', fgColor:{argb:'FFE4DFEC'}};
+    ws.getCell(2,27).fill = {type:'pattern', pattern:'solid', fgColor:{argb:'FFE4DFEC'}};
+    // 연장근로시간 열(H,K,N,Q,T,W,Z) 헤더(2행)도 동일하게 RGB(255,255,153) 배경
+    dayColStarts.forEach(col=>{
+      ws.getCell(2, col+2).fill = {type:'pattern', pattern:'solid', fgColor:{argb:'FFFFFF99'}};
+    });
 
     c.perEmployee.forEach((pe, i)=>{
       const r = i+3; const emp = pe.emp; const cells = pe.weekData[wi];
@@ -768,6 +772,8 @@ async function buildWorkbook(){
           cell.alignment = {horizontal:'center', vertical:'middle'};
           cell.border = BORDER_ALL;
         });
+        // 연장근로시간 열(H,K,N,Q,T,W,Z)은 2행부터 전부 RGB(255,255,153) 배경
+        otCell.fill = {type:'pattern', pattern:'solid', fgColor:{argb:'FFFFFF99'}};
         if (cc.inStyle){
           inCell.fill = {type:'pattern', pattern:'solid', fgColor:{argb:cc.inStyle.fill}};
           inCell.font = {name:'맑은 고딕', size:10, color:{argb:cc.inStyle.font}};
@@ -796,7 +802,7 @@ async function buildWorkbook(){
         aaCell.fill = {type:'pattern', pattern:'solid', fgColor:{argb:'FFFF0000'}};
       } else {
         aaCell.font = {name:'맑은 고딕', size:10, bold:true};
-        aaCell.fill = {type:'pattern', pattern:'solid', fgColor:{argb:'FFFFFFCC'}};
+        aaCell.fill = {type:'pattern', pattern:'solid', fgColor:{argb:'FFE4DFEC'}};
       }
     });
 
@@ -818,10 +824,16 @@ async function buildWorkbook(){
       r2.border = {...r2.border, bottom: DOUBLE_GRAY};
       r3.border = {...r3.border, top: DOUBLE_GRAY};
     }
-    // 3) AA(주간 연장 합계)열 = 검은색 굵은선으로 강조
-    for (let r=1; r<=lastRow; r++){
+    // 3) AA(주간 연장 합계)열 = 바깥 테두리만 검은색 굵은선, 안쪽 칸 사이 선은 기존 회색 가는선 유지
+    // (헤더부(1~2행)는 AA1:AA2 세로 병합이라, 마스터 셀(1행)에만 지정하면
+    //  좌/우/아래 테두리가 병합 범위 전체(2행 포함)에 자동으로 적용된다.)
+    ws.getCell(1,27).border = {top:THICK_BLACK, left:THICK_BLACK, right:THICK_BLACK, bottom:THICK_BLACK};
+    for (let r=3; r<=lastRow; r++){
       const cell = ws.getCell(r,27);
-      cell.border = {top:THICK_BLACK, left:THICK_BLACK, bottom:THICK_BLACK, right:THICK_BLACK};
+      cell.border = {
+        left: THICK_BLACK, right: THICK_BLACK,
+        bottom: (r===lastRow) ? THICK_BLACK : THIN,
+      };
     }
   });
 
